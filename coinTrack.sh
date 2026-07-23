@@ -1,683 +1,1355 @@
 #!/bin/bash
-printf '\033[8;40;140t'
 
-# Farben Palette
-red="\e[0;31m" # ${red}
-green="\e[0;32m" # ${green}
-white="\e[1;37m" # ${white}
-blue="\e[0;94m" # ${blue}
-grey="\e[0;31m" # ${grey}
-violet="\e[0;36" # ${violet}
-bold="\e[1m" # ${bold}
-reset="\e[0m" # ${reset}
-# Background
-greyBG="\033[41m"
-resetBG="\033[0m"
+# ==============================================
+# GLOBAL VARIABLES
+# ==============================================
+API_KEY=""  # Global variable for API key
 
+# ==============================================
+# DEPENDENCY CHECK
+# ==============================================
+check_dependencies() {
+    local missing_deps=()
+    local deps=("jq" "curl" "awk" "sed" "tr" "cut")
 
-
-
-
-DEPENDENCIES() {
     clear
-    echo;echo;
-# HIER DIE NOTWENDIGEN PROGRAMME EINGEBEN
-    dependencies=("curl" "jq" "sed" "awk" "cut")
-    missing_deps=()
 
-    for dep in "${dependencies[@]}"; do
+#    echo ""
+#    echo -e "    ${BOLD}Checking system dependencies...${NC}"
+#    echo ""
+
+    for dep in "${deps[@]}"; do
         if ! command -v "$dep" &> /dev/null; then
             missing_deps+=("$dep")
+            echo -e "    🚨 ${RED}$dep${NC} - ${RED}NOT FOUND${NC}"
         fi
     done
 
-    if [ ${#missing_deps[@]} -eq 0 ]; then
-        dependMessage=$(echo -e "${green}All Dependencies found!${reset}")
-        
+    echo ""
+
+    if [[ ${#missing_deps[@]} -gt 0 ]]; then
+        echo -e "    ${RED}${BOLD}❗ Missing dependencies detected!${NC}"
+        echo ""
+        echo -e "    Please install the following packages:"
+        echo ""
+
+        if [[ "$(uname)" == "Darwin" ]]; then
+            echo -e "    ${YELLOW}macOS:${NC} brew install ${missing_deps[*]}"
+        elif [[ -f /etc/debian_version ]]; then
+            echo -e "    ${YELLOW}Debian/Ubuntu:${NC} sudo apt install ${missing_deps[*]}"
+        elif [[ -f /etc/fedora-release ]] || [[ -f /etc/redhat-release ]]; then
+            echo -e "    ${YELLOW}Fedora/RHEL:${NC} sudo dnf install ${missing_deps[*]}"
+        elif [[ -f /etc/arch-release ]]; then
+            echo -e "    ${YELLOW}Arch Linux:${NC} sudo pacman -S ${missing_deps[*]}"
+        else
+            echo -e "    ${YELLOW}Please install:${NC} ${missing_deps[*]}"
+        fi
+
+        echo ""
+        read -p "    Press Enter to exit..."
+        exit 1
     else
-        echo;
-        echo -e "${red}${bold}###################"
-        echo -e "COINTRACK ... error"
-        echo -e "###################"
-        echo;
-        echo;
-        echo -e "Following Apps are missing:${reset}${white}"
-        for dep in "${missing_deps[@]}"; do
-            echo "- $dep"
-        done
-        echo;
-        echo -e "${red}${bold}Please install these to run Cointrack!${reset}"
-        echo;echo;
+        if [[ -f "db.json" ]]; then
+            API_KEY=$(jq -r '.DATA.apiKey' db.json)
+        fi
+    fi
+}
+
+# ==============================================
+# DATABASE CREATION
+# ==============================================
+create_initial_db() {
+    echo ""
+    echo -e "    ${CYAN}${BOLD}📦 Creating initial database with example coins...${NC}"
+    echo ""
+
+    cat > db.json << 'EOF'
+{
+    "DATA": {
+        "apiKey": "",
+        "Currency": "USD",
+        "Portfolio": "1",
+        "sortTable": "a",
+        "Lable": "on",
+        "lastValueRefresh": 0,
+        "Totalvalue": "0",
+        "sortBy": "marketcap",
+        "Coins": {
+            "bitcoin": {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": "BTC",
+                "name": "Bitcoin"
+            },
+            "ethereum": {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": "ETH",
+                "name": "Ethereum"
+            },
+            "binancecoin": {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": "BNB",
+                "name": "BNB"
+            },
+            "ripple": {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": "XRP",
+                "name": "XRP"
+            },
+            "solana": {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": "SOL",
+                "name": "Solana"
+            },
+            "tron": {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": "TRX",
+                "name": "TRON"
+            }
+        }
+    }
+}
+EOF
+
+    echo -e "    ${GREEN}✅ Database created with 6 example coins:${NC}"
+    echo ""
+    echo -e "    ${BOLD}BTC${NC}  - Bitcoin"
+    echo -e "    ${BOLD}ETH${NC}  - Ethereum"
+    echo -e "    ${BOLD}BNB${NC}  - BNB"
+    echo -e "    ${BOLD}XRP${NC}  - XRP"
+    echo -e "    ${BOLD}SOL${NC}  - Solana"
+    echo -e "    ${BOLD}TRX${NC}  - TRON"
+    echo ""
+    sleep 1
+    check_api_key
+}
+
+# ==============================================
+# API KEY SETUP
+# ==============================================
+setup_api_key() {
+    echo ""
+    echo -e "    ${CYAN}${BOLD}🔑 CoinGecko API Key Setup${NC}"
+    echo ""
+    echo -e "    ${GRAY3}CoinGecko requires a personal API key for accessing the API.${NC}"
+    echo -e "    ${GRAY3}You can get a free Demo API key at:${NC}"
+    echo -e "    ${BOLD}https://www.coingecko.com/en/api/pricing${NC}"
+    echo ""
+    echo -e "    ${GRAY3}Select 'Create Free Account' and generate your key.${NC}"
+    echo ""
+
+    read -p "    Enter your CoinGecko API key: " api_key_input
+
+    # Überprüfen, ob eine Eingabe gemacht wurde
+    if [[ -z "$api_key_input" ]]; then
+        create_initial_db
+        echo ""
+        echo -e "    ${YELLOW}❗ No API key entered. Cannot proceed without a key.${NC}"
+        echo -e "    ${YELLOW}Please restart the script and enter your key.${NC}"
+        sleep 3
         exit 1
     fi
+
+    # API_KEY in die globale Variable und in db.json speichern
+    API_KEY="$api_key_input"
+    jq --arg key "$API_KEY" '.DATA.apiKey = $key' db.json > db.json.tmp && mv db.json.tmp db.json
+
+    echo ""
+    echo -e "    ${GREEN}${BOLD}✅ API key saved successfully!${NC}"
+    echo ""
+    sleep 1
+    START
 }
-
-INSTALL () {
-DEPENDENCIES
-clear
-echo;echo;
-echo -e "       ${bold}WELCOME TO${reset}"
-echo -e "                   _    _______             _     "
-echo -e "                  (_)  |__   __|           | |   "
-echo -e "          ___ ___  _ _ __ | |_ __ __ _  ___| | __"
-echo -e "         / __/ _ \| |  _ \| |  __/ _  |/ __| |/ / "
-echo -e "        | (_| (_) | | | | | | | | (_| | (__|   < "
-echo -e "         \___\___/|_|_| |_|_|_|  \____|\___|_|\_\."
-echo;echo;echo;
-echo;
-echo -e "       You might need to get a (free) API Key from https://min-api.cryptocompare.com/ in order for coinTrack to work."
-echo -e "       But it seems to work without it at the moment, let me check..."
-
-checkAPI=$(curl -g -s -X GET "https://min-api.cryptocompare.com/data/price?fsym=BTC&tsyms=USD" | jq)
-checkResult=$(echo "$checkAPI" | jq -r '.Response');
-
-if [[ $checkResult == "Error" ]]; then
-
-    echo;
-    echo -e "       Key seems necessary :/"
-    echo -e "       Please enter your API Key from Cryptocompare:"
-    echo -n "       : "
-    read APIkey
-
-    jsonFile=$(cat db.json | jq)
-    jsonFile=$(echo "$jsonFile" | jq --arg apiKey "$APIkey" '.DATA += {"apiKey": $apiKey}')
-    echo "$jsonFile" | jq > db.json
-
-    else
-    echo;
-    echo -e "       ${green}\u2714${reset} All Good! No key necessary :)"
-    echo
-fi
-
-echo;
-echo;echo;
-echo -e "       Hit ${white}${bold}[enter]${reset} to fetch the current Prices."
-echo -e "       For Info about all available Commands enter ${white}${bold}[i]${reset} at the Menu."
-echo;echo;
-echo -e "       ${green}${bold}ENJOY!${reset}"
-echo;echo;
-echo -n "       [enter] to start."
-read enter
-
-TABLE
-}
-
-
-LOGO () {
-
-# get Options
-jsonFile=$(cat db.json | jq);
-
-
-portF=$(echo "$jsonFile" | jq -r '.DATA.Portfolio');
-currency=$(echo "$jsonFile" | jq -r '.DATA.Currency');
-sortTABLE=$(echo "$jsonFile" | jq -r '.DATA.sortTable');
-lable=$(echo "$jsonFile" | jq -r '.DATA.Lable');
-
-clear
-if [[ -z $lable || $lable == "on" ]]; then
-echo -e "                   _    _______             _     "
-echo -e "                  (_)  |__   __|           | |   "
-echo -e "          ___ ___  _ _ __ | |_ __ __ _  ___| | __"
-echo -e "         / __/ _ \| |  _ \| |  __/ _  |/ __| |/ / "
-echo -e "        | (_| (_) | | | | | | | | (_| | (__|   < "
-echo -e "         \___\___/|_|_| |_|_|_|  \____|\___|_|\_\."
-fi
-echo;echo;
-
-}
-
-
-############################# PRICE TABLE
-TABLE () {
-LOGO
-
-
-
-
-#Count amount of CoinstoTrack
-n=$(echo "$jsonFile" | jq '.DATA.Coins | length')
-
-# Generate coinsToTrack
-coinsToTrack=$(echo "$jsonFile" | jq '.DATA.Coins | keys.[]' | sed 's/\"//g;s/$/,/' | tr -d '\n')
-# Set totalValue to 0
-totalValue=0;
-
-# get current Values
-newValues=$(curl -g -s -X GET "https://min-api.cryptocompare.com/data/pricemultifull?fsyms="$coinsToTrack"&tsyms=$currency&api_key={$APIkey}" | jq)
-
-
-
-# SORT COINS AS PREFERED
-if [[ $sortTABLE == "a" ]]; then
-    # Alphabetical Sort
-    coinn=$(echo "$jsonFile" | jq -r ".DATA.Coins | keys.[$i]") # Symbol
-    elif [[ $sortTABLE == "p" ]]; then
-    # Sort by holings
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.FIATholding | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-    elif [[ $sortTABLE == "m" ]]; then
-    # Sort by marketcap
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.Marketcap | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-    elif [[ $sortTABLE == "1" ]]; then
-    # Sort by 1h change
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.change1h | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-    elif [[ $sortTABLE == "2" ]]; then
-    # Sort by 24h change
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.change24h | tonumber) | from_entries' | jq -r "keys_unsorted[$i]");
-fi
-
-
-echo;
-echo -e "***  Coin  ******  Price ******** last RF **   1h% ** 24h%  ***   24h Volume    ***     Marketcap    ***  Holdings & Value in $currency ***";
-echo -e "–––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––";
-for (( i=0; i<$n; i++ ));  do
-
-# Add 1 to $i since awk starts counting at 1
-cn=$(($i+1));
-# Get Coinname from Variable
-coin=$(echo "$coinn" | awk "NR==$cn")
-
-LRprice=$(echo "$jsonFile" | jq -r .DATA.Coins.$coin.lastRefreshedPrice) # RawPrice from last Refresh
-rawPrice=$(echo "$newValues" | jq -r .RAW.$coin.$currency.PRICE) # Current RawPrice
-price=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.PRICE) # Current Price
-change=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.CHANGE24HOUR) # 24h pricechange $currency
-changePct=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.CHANGEPCT24HOUR) # 24h pricechange in %
-changeHour=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.CHANGEHOUR) # 1h pricechange in USD
-changePctHour=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.CHANGEPCTHOUR) # 1h pricechange in $currency
-marketCapDsp=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.MKTCAP) # Marketcap
-# In case marketcap is not an integer
-if [[ "$marketCapDsp" == *e* ]]; then
-    marketCapDsp=$(echo "no integer :(")
-fi
-totalVolume=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.TOTALVOLUME24HTO) # Total Volume last 24h
-
-# If LRdifference is null use current Price
-if [[ $LRprice == null ]]; then LRprice=$rawPrice; fi
-# Difference calculator from refreshed price to current price.
-LRdifference=$(awk "BEGIN { print ($rawPrice-$LRprice)/$LRprice*100 }")
-# Runden auf 2 Stellen
-LRdifference=$(echo $LRdifference | awk '{printf "%.2f\n", $1}')
-
-if [[ $changePct == -* ]]; then changePct=${red}$changePct${reset}; else changePct=${green}+$changePct${reset}; fi
-if [[ $changePctHour == -* ]]; then changePctHour=${red}$changePctHour${reset}; else changePctHour=${green}+$changePctHour${reset}; fi
-if [[ $change == -* ]]; then change=${red}$change${reset}; else change=${green}$change${reset}; fi
-if [[ $LRdifference == -* ]]; then LRdifference=${red}$LRdifference${reset}; else LRdifference=${green}+$LRdifference${reset}; fi
-
-
-# Calculate FIAT value of Holdings
-holding=$(echo "$jsonFile" | jq -r ".DATA.Coins.$coin.Holding") # get Holdings
-value=$(awk "BEGIN {h=$holding; p=$rawPrice; vl=h*p; print vl}")
-# Write FIAT value to db.json
-jsonFile=$(echo "$jsonFile" | jq --arg newHolding $value --arg c "$coin" '.DATA.Coins.[$c] += {"FIATholding": $newHolding}');
-# Also add current Marketcap
-marketCap=$(echo "$newValues" | jq -r .RAW.$coin.$currency.MKTCAP)
-jsonFile=$(echo "$jsonFile" | jq --arg Mcap $marketCap --arg c "$coin" '.DATA.Coins.[$c] += {"Marketcap": $Mcap}');
-# Now add % Changes
-change24=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.CHANGEPCT24HOUR) # 24h pricechange in %
-jsonFile=$(echo "$jsonFile" | jq --arg change $change24 --arg c "$coin" '.DATA.Coins.[$c] += {"change24h": $change}');
-change1=$(echo "$newValues" | jq -r .DISPLAY.$coin.$currency.CHANGEPCTHOUR) # 1h pricechange in %
-jsonFile=$(echo "$jsonFile" | jq --arg change $change1 --arg c "$coin" '.DATA.Coins.[$c] += {"change1h": $change}');
-# Save last Refresh Value of coin
-jsonFile=$(echo "$jsonFile" | jq --arg lastPrice $rawPrice --arg c "$coin" '.DATA.Coins.[$c] += {"lastRefreshedPrice": $lastPrice}');
-# Write new json Data to db.json only once
-if [[ $i == $(($n-1)) ]]; then
-echo "$jsonFile" | jq > db.json
-fi
-
-if [[ $portF == 0 ]]; then
-    holding="******";
-    value="******";
-fi
-if [[ $value == 0 ]]; then
-    holding=" ";
-    value=" ";
-fi
-echo -e "... ${bold}${white}$coin${reset} ... $price ... $LRdifference .. $changePctHour $changePct  ... $totalVolume ... $marketCapDsp ... $holding     =     ${blue}$value${reset}"; 
-
-done | column -t;
-echo;echo;
-
-
-# Calculate Total Value
-jsonFile=$(cat db.json | jq)
-valueList=$(echo "$jsonFile" | jq '.DATA.Coins.[] | .FIATholding' | sed 's/\"//g')
-
-while IFS= read -r line; do
-totalValue=$(awk "BEGIN {t=$totalValue; l=$line; tl=t+l; print tl}");
-done <<< "$valueList"
-
-
-# Read totalValue
-oldValue=$(echo $jsonFile | jq -r .DATA.Totalvalue)
-if [[ $oldValue == null ]]; then
-    oldValue=$totalValue
-fi
-
-
-
-LASTREFRESH
-
-
-# Write new totalValue
-jsonFile=$(echo "$jsonFile" | jq --arg tvalue "$totalValue" '.DATA += {"Totalvalue": $tvalue}')
-
-if [[ $oldValue > "0" ]]; then
-    differenz=$(awk "BEGIN { print ($totalValue-$oldValue)/$oldValue*100 }")
-fi
-if [[ $portF == 0 ]]; then
-    totalValue="****"
-fi
-
-
-if [[ $totalValue > "0" ]]; then
-
-    echo -e "   Total Value: ${blue}$currency $totalValue ${reset}";
-    if [[ $differenz == -* ]]; then
-    echo -e "   Change in the last ${bold}$lastRefresh${reset}: ${red}${bold}$differenz % ${reset}";
-        else
-    echo -e "   Change in the last ${bold}$lastRefresh${reset}: ${green}${bold}$differenz % ${reset}";
+# ==============================================
+# CHECK API KEY
+# ==============================================
+check_api_key() {
+    # Create db.json if it doesn't exist
+    if [[ ! -f "db.json" ]]; then
+        echo ""
+        echo -e "    ${YELLOW}❗ db.json not found. Creating new database...${NC}"
+        echo '{"DATA": {"apiKey": "", "Currency": "USD", "Portfolio": "1", "sortTable": "a", "Lable": "on", "lastValueRefresh": 0, "Totalvalue": "0", "Coins": {}}}' > db.json
     fi
-fi
-echo $jsonFile | jq > db.json
-echo;echo;echo;echo;
-MENU
+
+    # Read API key from db.json
+    local api_key_from_db=$(jq -r '.DATA.apiKey // ""' db.json 2>/dev/null)
+
+    # If no API key exists, run setup
+    if [[ -z "$api_key_from_db" ]] || [[ "$api_key_from_db" == "null" ]] || [[ "$api_key_from_db" == "" ]]; then
+        setup_api_key
+    else
+        # Store API key in global variable
+        API_KEY="$api_key_from_db"
+        echo -e "    ${GREEN}✅ API key loaded from database.${NC}"
+        sleep 1
+        START
+    fi
 }
 
+# ==============================================
+# REFRESH PRICES (using global API_KEY)
+# ==============================================
+REFRESHprices () {
+    coins=$(jq -r '.DATA.Coins | keys | join(",")' db.json)
 
-#### HISTORY TABLE
-HISTORY () {
-LOGO
-#Count amount of CoinstoTrack
-n=$(echo "$jsonFile" | jq '.DATA.Coins | length')
+    prices=$(curl --silent --request GET \
+        --url "https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=$coins&include_market_cap=true&include_24hr_vol=true&include_24hr_change=true&x_cg_demo_api_key=$API_KEY")
 
+    if [[ -z "$prices" || "$prices" == "{}" ]]; then
+        echo "    🚨 Error fetching prices!"
+        return 1
+    fi
 
-# SORT COINS AS PREFERED
-if [[ $sortTABLE == "a" ]]; then
-    # Alphabetical Sort
-    coinn=$(echo "$jsonFile" | jq -r ".DATA.Coins | keys.[$i]") # Symbol
-    elif [[ $sortTABLE == "p" ]]; then
-    # Sort by holings
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.FIATholding | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-    elif [[ $sortTABLE == "m" ]]; then
-    # Sort by marketcap
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.Marketcap | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-    elif [[ $sortTABLE == "1" ]]; then
-    # Sort by 1h change
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.change1h | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-    elif [[ $sortTABLE == "2" ]]; then
-    # Sort by 24h change
-    coinn=$(echo "$jsonFile" | jq '.DATA.Coins | to_entries | sort_by( .value.change24h | tonumber) | reverse | from_entries' | jq -r "keys_unsorted[$i]");
-fi
+    jq --argjson prices "$prices" '
+        .DATA.Coins |= with_entries(
+            ($prices[.key].usd // .value.currentPrice) as $new_price |
+            .value.currentPrice_old = .value.currentPrice |
+            .value.currentPrice = $new_price |
+            .value.Marketcap = ($prices[.key].usd_market_cap // .value.Marketcap) |
+            .value.volume_24h = ($prices[.key].usd_24h_vol // .value.volume_24h) |
+            .value.change24h = ($prices[.key].usd_24h_change // .value.change24h) |
+            .value.FIATholding = ((.value.Holding | tonumber) * $new_price | tostring)
+        )
+    ' db.json > db.json.tmp && mv db.json.tmp db.json
 
-echo;
-echo -e "*******  Coin  ******  Price ********* 1h% ** 24h% ** 3D% ** 7D% **  1M%  ** 3M%  **  6M%  **  9M%  **  1Y% ";
-echo -e "––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––";
-for (( i=0; i<$n; i++ ));  do
-
-# Add 1 to $i since awk starts counting at 1
-cn=$(($i+1));
-# Get Coinname from Variable
-coin=$(echo "$coinn" | awk "NR==$cn")
-
-
-rawPrice=$(echo "$newValues" | jq .RAW.$coin.$currency.PRICE | sed s/\"//g;) # Current RawPrice
-price=$(echo "$newValues" | jq .DISPLAY.$coin.$currency.PRICE | sed s/\"//g;) # Current Price
-change=$(echo "$newValues" | jq .DISPLAY.$coin.$currency.CHANGE24HOUR | sed s/\"//g;) # 24h pricechange $currency
-changePct=$(echo "$newValues" | jq .DISPLAY.$coin.$currency.CHANGEPCT24HOUR | sed s/\"//g;) # 24h pricechange in %
-changeHour=$(echo "$newValues" | jq .DISPLAY.$coin.$currency.CHANGEHOUR | sed s/\"//g;) # 1h pricechange in USD
-changePctHour=$(echo "$newValues" | jq .DISPLAY.$coin.$currency.CHANGEPCTHOUR | sed s/\"//g;) # 1h pricechange in $currency
-
-
-history=$(curl -g -s -X GET "https://min-api.cryptocompare.com/data/v2/histoday?fsym="$coin"&tsym=$currency&limit=365&api_key={$APIkey}");
-# History Price-Changes. To round numbers after . use "LC_ALL=C /usr/bin/printf" because of german locale Numberformat using , instad of . ( 6,666).
-
-ONEy=$(printf $history | jq '.Data.Data[0].close');
-ONEy=$(awk "BEGIN {a=$ONEy; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-ONEy=$(echo $ONEy | sed "s/","/\./");
-#SIXm=$(echo "scale=2; $SIXm/1" | bc)
-ONEy=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $ONEy);
-
-NINEm=$(printf $history | jq '.Data.Data[91].close');
-NINEm=$(awk "BEGIN {a=$NINEm; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-NINEm=$(echo $NINEm | sed "s/","/\./");
-#SIXm=$(echo "scale=2; $SIXm/1" | bc)
-NINEm=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $NINEm);
-
-SIXm=$(printf $history | jq '.Data.Data[182].close');
-SIXm=$(awk "BEGIN {a=$SIXm; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-SIXm=$(echo $SIXm | sed "s/","/\./");
-#SIXm=$(echo "scale=2; $SIXm/1" | bc)
-SIXm=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $SIXm);
-
-THREm=$(printf $history | jq '.Data.Data[272].close');
-THREm=$(awk "BEGIN {a=$THREm; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-SIXm=$(echo $SIXm | sed "s/","/\./");
-#THREm=$(echo "scale=2; $THREm/1" | bc)
-THREm=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $THREm);
-
-ONEm=$(printf $history | jq '.Data.Data[320].close');
-ONEm=$(awk "BEGIN {a=$ONEm; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-ONEm=$(echo $ONEm | sed "s/","/\./");
-#ONEm=$(echo "scale=2; $ONEm/1" | bc)
-ONEm=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $ONEm);
-
-SEVENd=$(printf $history | jq '.Data.Data[358].close');
-SEVENd=$(awk "BEGIN {a=$SEVENd; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-SEVENd=$(echo $SEVENd | sed "s/","/\./");
-#SEVENd=$(echo "scale=2; $SEVENd/1" | bc)
-SEVENd=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $SEVENd);
-
-THREd=$(printf $history | jq '.Data.Data[362].close');
-THREd=$(awk "BEGIN {a=$THREd; e=$rawPrice; ep=(e-a)/a*100; printf ep}");
-THREd=$(echo $THREd | sed "s/","/\./");
-#THREd=$(echo "scale=2; $THREd/1" | bc)
-THREd=$(LC_ALL=C /usr/bin/printf '%.*f\n' 2 $THREd);
-
-if [[ $changePct == -* ]]; then changePct=${red}$changePct${reset}; else changePct=${green}+$changePct${reset}; fi
-if [[ $changePctHour == -* ]]; then changePctHour=${red}$changePctHour${reset}; else changePctHour=${green}+$changePctHour${reset}; fi
-if [[ $change == -* ]]; then change=${red}$change${reset}; else change=${green}$change${reset}; fi
-
-if [[ $ONEy == -* ]]; then ONEy=${red}$ONEy${reset}; else ONEy=${green}+$ONEy${reset}; fi
-if [[ $NINEm == -* ]]; then NINEm=${red}$NINEm${reset}; else NINEm=${green}+$NINEm${reset}; fi
-if [[ $SIXm == -* ]]; then SIXm=${red}$SIXm${reset}; else SIXm=${green}+$SIXm${reset}; fi
-if [[ $THREm == -* ]]; then THREm=${red}$THREm${reset}; else THREm=${green}+$THREm${reset}; fi
-if [[ $ONEm == -* ]]; then ONEm=${red}$ONEm${reset}; else ONEm=${green}+$ONEm${reset}; fi
-if [[ $SEVENd == -* ]]; then SEVENd=${red}$SEVENd${reset}; else SEVENd=${green}+$SEVENd${reset}; fi
-if [[ $THREd == -* ]]; then THREd=${red}$THREd${reset}; else THREd=${green}+$THREd${reset}; fi
-
-#if [[ $change == -* ]]; then price=${red}$price${reset}; else price=${green}$price${reset}; fi
-
-
-
-
-echo -e "....... ${bold}${white}$coin${reset} ... $price ... $changePctHour $changePct $THREd $SEVENd  $ONEm  $THREm  $SIXm  $NINEm  $ONEy";
-
-done | column -t;
-
-echo;echo;echo;echo;
-MENU
+    SHOWtable
 }
 
+# ==============================================
+# UPDATE API KEY (with global variable update)
+# ==============================================
+update_api_key() {
+    echo ""
+    echo -e "    ${CYAN}${BOLD}🔑 Update CoinGecko API Key${NC}"
+    echo ""
 
-### MENU
-MENU () {
-echo -e "   [enter] - Refresh Price | [h] - Price History Table | [i] - Info | [q] - Quit"
-echo;
-echo -n "   : "
-read next
+    local current_key=$(jq -r '.DATA.apiKey // ""' db.json 2>/dev/null)
+    echo ""
+    echo -e "    ${GRAY3}CoinGecko requires a personal API key for accessing the API.${NC}"
+    echo -e "    ${GRAY3}You can get a free Demo API key at:${NC}"
+    echo -e "    ${BOLD}https://www.coingecko.com/en/api/pricing${NC}"
+    echo ""
+    echo -e "    ${GRAY3}Select 'Create Free Account' and generate your key.${NC}"
+    echo ""
+    echo ""
+    echo -e "    ${GRAY3}Current API key: ${BOLD}${current_key:0:10}...${NC}"
+    echo ""
+    read -p "    Enter new API key (or 0 to cancel): " new_key
 
-case $next in  
-    "q") exit ;;
-    "a") ADDCOIN ;;
-    "d") DELETECOIN ;;
-    "i") INFO ;;
-    "p") SHOWPORT ;;
-    "h") HISTORY ;;
-    "H") HOLDINGS ;;
-    "c") CURRENCY ;;
-    "s") SORT ;;
-    "L") LABLE ;;
-    *) TABLE ;;
-esac
+    if [[ -z "$new_key" ]] || [[ "$new_key" == "0" ]]; then
+        echo ""
+        echo -e "    ${YELLOW}❗ Update cancelled.${NC}"
+        sleep 1
+        START
+    fi
 
+    # Update global variable
+    API_KEY="$new_key"
+
+    # Update db.json
+    jq --arg key "$new_key" '.DATA.apiKey = $key' db.json > db.json.tmp && mv db.json.tmp db.json
+
+    echo ""
+    echo -e "    ${GREEN}${BOLD}✅ API key updated successfully!${NC}"
+    sleep 1
+    START
 }
 
-INFO () {
-    echo -e "${white}______________________________________________________________________________________________${reset}";
+# ==============================================
+# TERMINAL SETUP
+# ==============================================
+printf '\033[8;45;160t'
+
+# ==============================================
+# COLOR DEFINITIONS
+# ==============================================
+GRAY1='\033[38;5;236m'
+GRAY2='\033[38;5;242m'
+GRAY3='\033[38;5;248m'
+GRAY4='\033[38;5;252m'
+GREEN='\033[0;32m'
+PURPLE='\033[0;35m'
+RED='\033[0;31m'
+YELLOW='\033[0;33m'
+CYAN='\e[0;36m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# ==============================================
+# MAIN START FUNCTION
+# ==============================================
+START () {
+    clear
     echo;echo;
-    echo -e "   ${white}Key configuration INFO:${reset}"
-    echo -e "   ----------------------"
+    LOGO
+    echo;echo;
+    if [[ ! -f "db.json" ]]; then
+        create_initial_db
+#        check_api_key
+    fi
     echo;
-    echo -e "   ${bold}a${reset} - Add Coin"
-    echo -e "   ${bold}d${reset} - Delete Coin"
-    echo -e "   ${bold}H${reset} - Change Holdings"
-    echo
-    echo -e "   ${bold}p${reset} - Portfolio Visible/Hidden"
-    echo -e "   ${bold}c${reset} - Change Currency USD/EUR"
-    echo -e "   ${bold}s${reset} - Sort the listing"
-    echo -e "   ${bold}L${reset} - Show/Hide coinTrack Logo"
-    echo
-    echo -e "   ${bold}q${reset} - Quit"
-    echo;echo;echo;
+    REFRESHprices
     MENU
 }
 
-LABLE () {
-    if [[ $lable == "on" ]]; then
-        lable="off"
-        jsonFile=$(echo "$jsonFile" | jq --arg lab "$lable" '.DATA += {"Lable": $lab}')
-    else
-        lable="on"
-        jsonFile=$(echo "$jsonFile" | jq --arg lab "$lable" '.DATA += {"Lable": $lab}')
+LOGO () {
+    if [[ -z $lable || $lable == "on" ]]; then
+        echo -e "                   _    _______             _     "
+        echo -e "                  (_)  |__   __|           | |   "
+        echo -e "          ___ ___  _ _ __ | |_ __ __ _  ___| | __"
+        echo -e "         / __/ _ \| |  _ \| |  __/ _  |/ __| |/ / "
+        echo -e "        | (_| (_) | | | | | | | | (_| | (__|   < "
+        echo -e "         \___\___/|_|_| |_|_|_|  \____|\___|_|\_\ "
     fi
-    echo $jsonFile | jq > db.json
-    TABLE
-}
-SORT () {
-    echo -e "${white}______________________________________________________________________________________________${reset}";
     echo;echo;
-    echo -e "   ${white}PREFERRED SORTING ORDER OF COIN LIST"
-    echo -e "   ------------------------------------${reset}"
+}
+
+# ==============================================
+# RUN CHECKS AND START
+# ==============================================
+
+# 1. Check dependencies
+check_dependencies
+
+
+# Note: The rest of your functions (MENU, ADDcoin_by_symbol, etc.)
+# can now use $API_KEY without reading from db.json each time.
+
+COINLIST () {
+    curl --request GET \
+  --url https://api.coingecko.com/api/v3/coins/list \
+  --header "x-cg-pro-api-key: $API_KEY" | jq
+}
+MENU () {
+    echo;echo;echo;
+    echo -e "    [${BOLD}enter${NC}] Refresh Price | [${BOLD}Symbol${NC}] History | [${BOLD}a${NC}] Add Coin | [${BOLD}d${NC}] Delete Coin | [${BOLD}h${NC}] Update Holdings | [${BOLD}s${NC}] Sort Coins | [${BOLD}k${NC}] Update API Key | [${BOLD}q${NC}] Quit"
     echo;
-    echo -e "   ${white}a${reset} = Alphabetical"
-    echo -e "   ${white}m${reset} = Marketcap"
-    echo -e "   ${white}p${reset} = Portfolio Value"
-    echo -e "   ${white}1${reset} = 1h % change"
-    echo -e "   ${white}2${reset} = 24h % change"
-    echo;
-    echo -n "   : "
-    read sortOrder
-    if [[ -z $sortOrder ]]; then
-        TABLE
-        elif [[ $sortOrder == *"a"* || $sortOrder == *"m"* || $sortOrder == *"p"* || $sortOrder == *"1"* || $sortOrder == *"2"* ]]; then
-        jsonFile=$(echo "$jsonFile" | jq --arg sort "$sortOrder" '.DATA += {"sortTable": $sort}')
-        echo $jsonFile | jq > db.json
-        TABLE
+    read -p "    : " sct
+
+    if [[ -z "$sct" ]]; then
+        START
+        elif [[ "$sct" == "a" || "$sct" == "A" ]]; then
+            ADDcoin_by_symbol
+        elif [[ "$sct" == "h" || "$sct" == "H" ]]; then
+            UPDATEholding
+        elif [[ "$sct" == "d" || "$sct" == "D" ]]; then
+            DELcoin_interactive
+        elif [[ "$sct" == "s" || "$sct" == "S" ]]; then
+            SORTcoins
+        elif [[ "$sct" == "c" || "$sct" == "C" ]]; then
+            COINLIST
+        # Check if it's a symbol (2-5 characters, letters only)
+        elif [[ "$sct" =~ ^[A-Za-z]{2,5}$ ]]; then
+            HISTORYtable "$sct"
+        elif [[ "$sct" == "k" || "$sct" == "K" ]]; then
+            update_api_key
+        elif [[ "$sct" == "q" || "$sct" == "Q" ]]; then
+             return 0
         else
-        echo
-        echo -e "   ${red}Incorrect Input - only a, m or p are valid."${reset};
-        sleep 2s;
-        TABLE
+            START
+        fi
+
+}
+REFRESHprices () {
+    coins=$(jq -r '.DATA.Coins | keys | join(",")' db.json)
+
+#    echo "    🌀 Fetching current prices from CoinGecko..."
+    prices=$(curl --silent --request GET \
+        --url "https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=$coins&include_market_cap=true&include_24hr_vol=true&include_24hr_change=true&x_cg_demo_api_key=$API_KEY")
+
+    if [[ -z "$prices" || "$prices" == "{}" ]]; then
+        echo "    🚨 Error fetching prices!"
+        return 1
     fi
+
+#   echo "    ✅ Prices fetched successfully!"
+
+    jq --argjson prices "$prices" '
+        .DATA.Coins |= with_entries(
+            # Save new price
+            ($prices[.key].usd // .value.currentPrice) as $new_price |
+            .value.currentPrice_old = .value.currentPrice |
+            .value.currentPrice = $new_price |
+            .value.Marketcap = ($prices[.key].usd_market_cap // .value.Marketcap) |
+            .value.volume_24h = ($prices[.key].usd_24h_vol // .value.volume_24h) |
+            .value.change24h = ($prices[.key].usd_24h_change // .value.change24h) |
+            # Recalculate FIATholding with new price
+            .value.FIATholding = ((.value.Holding | tonumber) * $new_price | tostring)
+        )
+    ' db.json > db.json.tmp && mv db.json.tmp db.json
+
+   # echo "✅ Prices, Marketcap and FIATholding updated!"
+    SHOWtable
+}
+APIcall () {
+    # Move currentPrice to _old
+    move=$(cat db.json | jq '.DATA.Coins |= with_entries(
+      .value.currentPrice_old = .value.currentPrice
+    )')
+    echo "$move" | jq > db.json
+
+    # API call
+    coins=$(cat db.json | jq -r '.DATA.Coins | keys | join(",")')
+
+    local response=$(curl --silent --request GET \
+      --url "https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids="$coins"&include_market_cap=true&include_24hr_vol=true&include_24hr_change=true&x_cg_demo_api_key=$API_KEY")
+
+    # Check if response is valid
+    if [[ -z "$response" || "$response" == "{}" ]]; then
+        echo "    🚨 Error: No valid response from API"
+        exit 1
+    fi
+
+    WRITEtoDB "$response"
+}
+WRITEtoDB () {
+
+
+    # Pass as --arg (as string, then parse)
+    local new=$(jq --arg prices "$1" '
+      ($prices | fromjson) as $prices_obj
+      | .DATA.Coins |= with_entries(
+          .value.currentPrice = ($prices_obj[.key].usd // .value.currentPrice) |
+          .value.Marketcap = ($prices_obj[.key].usd_market_cap // .value.Marketcap) |
+          .value.volume_24h = ($prices_obj[.key].usd_24h_vol // .value.volume_24h) |
+          .value.change24h = ($prices_obj[.key].usd_24h_change // .value.change24h)
+        )
+    ' db.json)
+
+    # Write new prices
+    echo $new | jq > db.json
 }
 
-SHOWPORT () {
-    if [[ $portF == "1" ]]; then
-        portF="0";
-        jsonFile=$(echo "$jsonFile" | jq --arg port "$portF" '.DATA += {"Portfolio": $port}')
-        else
-        portF="1";
-        jsonFile=$(echo "$jsonFile" | jq --arg port "$portF" '.DATA += {"Portfolio": $port}')
-    fi
-    echo $jsonFile | jq > db.json
-    TABLE
-}
+ADDcoin_from_api () {
+    echo ""
+    echo ""
+    echo -e "    ${CYAN}${BOLD}===> Fuzzy Coin Search${NC}"
+    echo -e "${GRAY4}"
 
-CURRENCY () {
-    if [[ $currency == "USD" ]]; then
-        currency="EUR"
-        jsonFile=$(echo "$jsonFile" | jq --arg Cur "$currency" '.DATA += {"Currency": $Cur}')
-        echo $jsonFile | jq > db.json
-        else
-        currency="USD"
-        jsonFile=$(echo "$jsonFile" | jq --arg Cur "$currency" '.DATA += {"Currency": $Cur}')
-        echo $jsonFile | jq > db.json
-    fi
-    TABLE
-}
+    echo "    🌀 Loading coin list from CoinGecko..."
 
-DELETECOIN () {
-    echo -e "${red}______________________________________________________________________________________________${reset}";
-    echo;echo;
-    echo -e "   ${red}DELETE COIN"
-    echo -e "   ------------${reset}"
-    echo;
-    coinList=$(echo "$jsonFile" | jq '.DATA.Coins | keys.[]' | sed 's/\"//g')
-    count=1;
-    while IFS= read -r line; do
-    echo "$count. $line"
-    coinContainer[$count]="$line"
-    count=$((count+1))
-    done <<< "$coinList"
-    echo
-    echo -e "   Select Coin Nr."
-    echo -n "   : "
-    read dcoin
-    if [[ -z $dcoin ]]; then
-        TABLE
-    fi
-    dcoin="${coinContainer[$dcoin]}"
-    echo
-    echo -e "   Are you sure to delete ${red}${bold}"$dcoin"${reset}? [y/n]"
-    echo -n "   : "
-    read sure
-    if [[ $sure == y || -z $sure ]]; then
-        jsonFile=$(echo "$jsonFile" | jq --arg delCoin "$dcoin" 'del(.DATA.Coins.[$delCoin])')
-        echo "$jsonFile" | jq > db.json
+    coin_list=$(curl -s --request GET \
+        --url "https://api.coingecko.com/api/v3/coins/list")
 
-        TABLE
-    else
-        echo
-        echo "  abort.";
-        sleep 1s;
-        TABLE
-    fi
-}
-
-CHECKSYMBOL () {
-    checkSymbol=$(curl -g -s -X GET "https://min-api.cryptocompare.com/data/price?fsym="$cadd"&tsyms=USD&api_key={$APIkey}" | jq)
-    check=$(echo $checkSymbol | jq -r '.Response');
-    if [[ $check == "Error" ]]; then
-        echo
-        echo -e "   ${red}${bold}$cadd${reset} ${white}is not a valid Coinsymbol. Please check and try again.${reset}"
-        echo;echo;
-        ADDCOIN
-        else
-        jsonFile=$(echo "$jsonFile" | jq --arg Coin "$cadd" '.DATA.Coins += {$Coin: {"Holding": "0", "FIATholding": "0", "Marketcap": "0"}}')
-        echo "$jsonFile" | jq > db.json
-    fi
-}
-
-ADDCOIN () {
-    echo -e "${white}______________________________________________________________________________________________${reset}";
-    echo;echo;
-    echo -e "   ${white}ADD COIN${reset}"
-    echo -e "   --------"
-    echo;
-    echo -e "   Coinsymbol to add:"
-    echo -n "   : "
-    read cadd
-    cadd=${cadd^^}
-    if [[ -z $cadd ]]; then
-        echo;
-        echo -e "   ${blue}${bold}Error...Please a Coin Symbol!${reset}"
-        echo;echo;
-        ADDCOIN
-       # TABLE
-        else
-        CHECKSYMBOL
-        echo;
-        echo -e "   ${green}${bold}$cadd ${reset}${white}successfully added!${reset}"
+    if [[ -z "$coin_list" ]] || [[ "$coin_list" == "[]" ]] || [[ "$coin_list" == "null" ]]; then
+        echo "    ❗ Error loading coin list!"
         sleep 2s
-    fi 
-TABLE
-}
-
-HOLDINGS () {
-    echo -e "${white}______________________________________________________________________________________________${reset}";
-    echo;echo;
-    echo -e "   ${white}ADD/REMOVE Holdings${reset}"
-    echo -e "   -------------------"
-    echo;
-
-    coinList=$(echo "$jsonFile" | jq '.DATA.Coins | keys.[]' | sed 's/\"//g')
-    count=1;
-    while IFS= read -r line; do
-    echo "$count. $line"
-    coinContainer[$count]="$line"
-    count=$((count+1))
-    done <<< "$coinList"
-    echo
-    echo -e "   Select Coin Nr."
-    echo -n "   : "
-    read selectedCoin
-    if [[ -z $selectedCoin ]]; then
-        TABLE
-    fi
-    echo;echo;
-    selectedCoin="${coinContainer[$selectedCoin]}"
-    currentAmount=$(echo "$jsonFile" | jq --arg c "$selectedCoin" '.DATA.Coins.[$c].Holding' | sed 's/\"//g')
-
-    echo -e "   You are currently holding: ${blue}${bold}"$selectedCoin" "$currentAmount" ${reset}"
-    echo -e "   ${grey}To add or subtract, simply use a plus or minus sign in front of the value (e.g.+100).${reset}"
-    echo;
-    echo -n "   Amount: "   
-    read amount
-    amount=$(echo $amount | sed 's/\,/\./g');
-    if [[ $amount == *"+"* ]] || [[ $amount == *"-"* ]]; then
-        newAmount=$(awk "BEGIN {a="$currentAmount"; n="$amount"; an=a+n; printf an}");
-    elif [[ -z $amount ]]; then
-       TABLE
-    else
-        newAmount=$amount
+        START
+        return
     fi
 
-    jsonFile=$(echo "$jsonFile" | jq --arg newHolding $newAmount --arg c "$selectedCoin" '.DATA.Coins.[$c] += {"Holding": $newHolding}')
-    echo "$jsonFile" | jq > db.json
-   
+    total_coins=$(echo "$coin_list" | jq '. | length')
+    echo "    ✅ Coin list loaded! ($total_coins coins available)"
+    echo ""
 
+    read -p "    Search term (Symbol, Name or ID): " search_term
 
+    if [[ -z "$search_term" ]]; then
+        START
+        return
+    fi
 
-    TABLE
+    search_term_lower=$(echo "$search_term" | tr '[:upper:]' '[:lower:]')
+
+    results=$(echo "$coin_list" | jq -r --arg search "$search_term_lower" '
+        .[] |
+        select(
+            ((.id // "") | ascii_downcase | contains($search)) or
+            ((.symbol // "") | ascii_downcase | contains($search)) or
+            ((.name // "") | ascii_downcase | contains($search))
+        ) |
+        "\(.id)|\(.name)|\(.symbol)"
+    ')
+
+    if [[ -z "$results" ]]; then
+        echo "    ❗ No coins found for '$search_term'!"
+        sleep 2s
+        ADDcoin_from_api
+        return
+    fi
+
+    IFS=$'\n' read -rd '' -a result_array <<< "$results"
+    total_results=${#result_array[@]}
+
+    echo ""
+    echo "    Coins found: ($total_results matches)"
+    echo "    --------------------------------------------------------------------------------------------------------------"
+
+    # Display ALL results (no limit)
+    count=0
+    for result in "${result_array[@]}"; do
+        ((count++))
+        id=$(echo "$result" | cut -d'|' -f1)
+        name=$(echo "$result" | cut -d'|' -f2)
+        symbol=$(echo "$result" | cut -d'|' -f3)
+        printf "    ${BOLD}%2d. %-55s${NC} (%s) - %s\n" "$count" "$name" "$symbol" "$id"
+    done
+
+    echo ""
+    read -p "    Select coin number (or 0 to go back): " selection
+
+    if [[ -z "$selection" ]] || [[ "$selection" == "0" ]]; then
+        START
+        return
+    elif ! [[ "$selection" =~ ^[0-9]+$ ]] || [[ "$selection" -lt 1 ]] || [[ "$selection" -gt "$total_results" ]]; then
+        echo "    ❗ ${BOLD}Invalid selection!${NC}"
+        sleep 1s
+        ADDcoin_from_api
+        return
+    fi
+
+    selected="${result_array[$((selection-1))]}"
+    id=$(echo "$selected" | cut -d'|' -f1)
+    name=$(echo "$selected" | cut -d'|' -f2)
+    symbol=$(echo "$selected" | cut -d'|' -f3)
+    symbol=$(echo "$symbol" | tr '[:lower:]' '[:upper:]')
+
+    if jq -e ".DATA.Coins.\"$id\"" db.json > /dev/null 2>&1; then
+        echo ""
+        echo "    ❗ Coin '$name ($symbol)' already exists in database!"
+        sleep 2s
+        ADDcoin_from_api
+        return
+    fi
+
+    jq --arg id "$id" --arg name "$name" --arg symbol "$symbol" '
+        .DATA.Coins[$id] = {
+            "Holding": "0",
+            "FIATholding": "0",
+            "Marketcap": "0",
+            "currentPrice": 0,
+            "currentPrice_old": 0,
+            "change24h": "0",
+            "volume_24h": "0",
+            "symbol": $symbol,
+            "name": $name
+        }
+    ' db.json > db.json.tmp && mv db.json.tmp db.json
+
+    echo ""
+    echo "    ✅ Coin '$name ($symbol)' has been added!"
+#    echo "    📑 ID: $id"
+    echo ""
+    sleep 1s
+    START
 }
 
 
-LASTREFRESH () {
-# Get last refresh Date
-date2=$(echo $jsonFile | jq -r .DATA.lastValueRefresh)
-if [[ $date2 == null ]]; then
-    date=$(date +%s);
-fi
-# Create current Date
-date1=$(date +%s)
 
-# Get the difference
-diff_seconds=$(awk "BEGIN { t=$date1; l=$date2; tl=t-l; print tl}");
+ADDcoin_by_symbol () {
+    echo ""
+    echo -e "    ${CYAN}${BOLD}===> Add Coin by Symbol${NC}"
+    echo ""
 
-# Calculate days, hours, minutes, and seconds
-days=$((diff_seconds / 86400))
-hours=$(( (diff_seconds % 86400) / 3600 ))
-minutes=$(( (diff_seconds % 3600) / 60 ))
-seconds=$((diff_seconds % 60))
-# Format nicely
-dz="$days Days"
-hz="$hours"h""
-mz="$minutes"min""
-sz="$seconds"sec""
+    read -p "    Enter Symbol (e.g., BTC, ETH): " input_symbol
 
-if [[ $minutes == 0 ]]; then
-    lastRefresh=$sz
-    elif [[ $hours == 0 ]]; then
-    lastRefresh="$mz $sz"
-    elif [[ $days == 0 ]]; then
-    lastRefresh="$hz $mz $sz"
-    else
-    lastRefresh="$dz $hz $mz $sz"
-fi
+    if [[ -z "$input_symbol" ]]; then
+        START
+        return
+    fi
 
-# Write current refresh time
-lastValueRefresh=$(date +%s);
-jsonFile=$(echo "$jsonFile" | jq --arg trefresh "$lastValueRefresh" '.DATA += {"lastValueRefresh": $trefresh}')
-echo $jsonFile | jq > db.json
-}
+    # Convert to uppercase for display, lowercase for API search
+    input_symbol_display=$(echo "$input_symbol" | tr '[:lower:]' '[:upper:]')
+    input_symbol_search=$(echo "$input_symbol" | tr '[:upper:]' '[:lower:]')
 
-START () {
-    if [[ ! -f db.json ]]; then
-        jsonFile=$(jq --null-input '{"DATA": {"apiKey": 0, "Currency": "USD", "Portfolio": "1", "sortTable": "a", "Lable": "on", "Coins": {"BTC": {"Holding": 0, "FIATholding": 0, "Marketcap": 0}, "ETH": {"Holding": 0, "FIATholding": 0, "Marketcap": 0}, "BNB": {"Holding": 0, "FIATholding": 0, "Marketcap": 0}, "SOL": {"Holding": 0, "FIATholding": 0}, "DOGE": {"Holding": 0, "FIATholding": 0, "Marketcap": 0},}}}');
-        echo $jsonFile | jq > db.json
-        INSTALL
+    # Check if symbol already exists in db.json
+    existing_coin=""
+    coins=($(jq -r '.DATA.Coins | keys[]' db.json))
+    for c in "${coins[@]}"; do
+        symbol=$(jq -r ".DATA.Coins.\"$c\".symbol // \"$c\"" db.json | tr '[:lower:]' '[:upper:]')
+        if [[ "$symbol" == "$input_symbol_display" ]]; then
+            existing_coin="$c"
+            break
+        fi
+    done
+
+    if [[ -n "$existing_coin" ]]; then
+        echo "    ❗ Symbol '$input_symbol_display' already exists in database!"
+        sleep 2s
+        START
+        return
+    fi
+    echo ""
+    # Get coin list from CoinGecko
+    echo "    🌀 Searching for symbol '$input_symbol_display' on CoinGecko..."
+
+    coin_list=$(curl -s --request GET \
+        --url "https://api.coingecko.com/api/v3/coins/list")
+
+    if [[ -z "$coin_list" ]] || [[ "$coin_list" == "[]" ]] || [[ "$coin_list" == "null" ]]; then
+        echo "    🚨 Error loading coin list!"
+        sleep 2s
+        START
+        return
+    fi
+
+    # Find all coins with this symbol
+    results=$(echo "$coin_list" | jq -r --arg symbol "$input_symbol_search" '
+        .[] |
+        select(.symbol == $symbol) |
+        "\(.id)|\(.name)|\(.symbol)"
+    ')
+
+    if [[ -z "$results" ]]; then
+        echo -e "    ❗ ${BOLD}No coins found with symbol '$input_symbol_display'!${NC}"
+        echo ""
+        echo ""
+        read -p "    Use fuzzy search? (y/N): " fuzzy_choice
+        if [[ "$fuzzy_choice" =~ ^[yY]$ ]]; then
+            ADDcoin_from_api
         else
-        TABLE
+            START
+        fi
+        return
     fi
+
+    # Store results as array
+    IFS=$'\n' read -rd '' -a result_array <<< "$results"
+    total_results=${#result_array[@]}
+
+    # If only one result, add it directly
+    if [[ $total_results -eq 1 ]]; then
+        selected="${result_array[0]}"
+        id=$(echo "$selected" | cut -d'|' -f1)
+        name=$(echo "$selected" | cut -d'|' -f2)
+        symbol=$(echo "$selected" | cut -d'|' -f3 | tr '[:lower:]' '[:upper:]')
+
+        echo "    ✅ Coin found"
+        echo ""
+        echo ""
+        echo -e "    Name: ${BOLD}$name${NC}"
+        echo -e "    Symbol: ${BOLD}$symbol${NC}"
+        echo -e "    ID: ${BOLD}$id${NC}"
+        echo ""
+        read -p "    Add this coin? (y/N): " confirm
+
+        if [[ ! "$confirm" =~ ^[yY]$ ]]; then
+            echo ""
+            echo -e "    ⛔ ${BOLD}Aborted!${NC}"
+            sleep 1s
+            START
+            return
+        fi
+
+        # Add coin to db.json
+        jq --arg id "$id" --arg name "$name" --arg symbol "$symbol" '
+            .DATA.Coins[$id] = {
+                "Holding": "0",
+                "FIATholding": "0",
+                "Marketcap": "0",
+                "currentPrice": 0,
+                "currentPrice_old": 0,
+                "change24h": "0",
+                "volume_24h": "0",
+                "symbol": $symbol,
+                "name": $name
+            }
+        ' db.json > db.json.tmp && mv db.json.tmp db.json
+
+        echo ""
+        echo "    ✅ Coin '$name ($symbol)' has been added!"
+        sleep 1s
+        START
+        return
+    fi
+
+    # Multiple results - show selection menu
+    echo "    📚 Multiple coins found with symbol '$input_symbol_display':"
+    echo ""
+    echo "    --------------------------------------------------------------------------"
+
+    count=0
+    for result in "${result_array[@]}"; do
+        ((count++))
+        id=$(echo "$result" | cut -d'|' -f1)
+        name=$(echo "$result" | cut -d'|' -f2)
+        symbol=$(echo "$result" | cut -d'|' -f3 | tr '[:lower:]' '[:upper:]')
+        printf "     ${BOLD}%2d. %-35s${NC} (%s) - %s\n" "$count" "$name" "$symbol" "$id"
+    done
+
+    echo ""
+    echo ""
+    read -p "    Select coin number: " selection
+
+    if [[ -z "$selection" ]] || [[ "$selection" == "0" ]]; then
+        START
+        return
+    elif ! [[ "$selection" =~ ^[0-9]+$ ]] || [[ "$selection" -lt 1 ]] || [[ "$selection" -gt "$total_results" ]]; then
+        echo ""
+        echo -e "    ❗ ${BOLD}Invalid selection!${NC}"
+        echo ""
+        sleep 1s
+        ADDcoin_by_symbol
+        return
+    fi
+
+    # Extract selected coin
+    selected="${result_array[$((selection-1))]}"
+    id=$(echo "$selected" | cut -d'|' -f1)
+    name=$(echo "$selected" | cut -d'|' -f2)
+    symbol=$(echo "$selected" | cut -d'|' -f3 | tr '[:lower:]' '[:upper:]')
+
+    # Check if coin already exists in db.json
+    if jq -e ".DATA.Coins.\"$id\"" db.json > /dev/null 2>&1; then
+        echo ""
+        echo "   ❗ Coin '$name ($symbol)' already exists in database!"
+        sleep 2s
+        ADDcoin_by_symbol
+        return
+    fi
+
+    # Add coin to db.json
+    jq --arg id "$id" --arg name "$name" --arg symbol "$symbol" '
+        .DATA.Coins[$id] = {
+            "Holding": "0",
+            "FIATholding": "0",
+            "Marketcap": "0",
+            "currentPrice": 0,
+            "currentPrice_old": 0,
+            "change24h": "0",
+            "volume_24h": "0",
+            "symbol": $symbol,
+            "name": $name
+        }
+    ' db.json > db.json.tmp && mv db.json.tmp db.json
+
+    echo ""
+    echo "    ✅ Coin '$name ($symbol)' has been added!"
+  #  echo "    📑 ID: $id"
+    echo ""
+    sleep 1s
+    START
+}
+
+DELcoin_interactive () {
+    echo;
+    echo -e "    ${CYAN}${BOLD}===> Delete Coin from List${NC}"
+
+    # Show all available coins with their symbols
+    # echo "    Available coins (Symbol):"
+    coins=($(jq -r '.DATA.Coins | keys[]' db.json))
+
+    for coin in "${coins[@]}"; do
+        name=$(jq -r ".DATA.Coins.\"$coin\".name // \"$coin\"" db.json)
+        symbol=$(jq -r ".DATA.Coins.\"$coin\".symbol // \"$coin\"" db.json)
+        # printf "    %-8s  %-20s\n" "$symbol" "$name"
+    done
+
+    echo;
+    read -p "    Enter Symbol (e.g., BTC, ETH): " input_symbol
+
+    if [[ -z "$input_symbol" ]] || [[ "$input_symbol" == "0" ]]; then
+        START
+        return
+    fi
+
+    # Convert to uppercase
+    input_symbol=$(echo "$input_symbol" | tr '[:lower:]' '[:upper:]')
+
+    # Find coin by symbol
+    coin=""
+    for c in "${coins[@]}"; do
+        symbol=$(jq -r ".DATA.Coins.\"$c\".symbol // \"$c\"" db.json | tr '[:lower:]' '[:upper:]')
+        if [[ "$symbol" == "$input_symbol" ]]; then
+            coin="$c"
+            break
+        fi
+    done
+
+    if [[ -z "$coin" ]]; then
+        echo ""
+        echo "    ❗ Symbol '$input_symbol' not found!"
+#        echo "    Available symbols:"
+#        for c in "${coins[@]}"; do
+#            symbol=$(jq -r ".DATA.Coins.\"$c\".symbol // \"$c\"" db.json)
+#            printf "    %s " "$symbol"
+#        done
+        sleep 2s
+        DELcoin_interactive
+        return
+    fi
+
+    # Get coin info
+    name=$(jq -r ".DATA.Coins.\"$coin\".name // \"$coin\"" db.json)
+    symbol=$(jq -r ".DATA.Coins.\"$coin\".symbol // \"$coin\"" db.json)
+
+    echo ""
+ #   echo "    🪙"
+    echo ""
+    echo -e "    Name: ${BOLD}$name${NC}"
+    echo -e "    Symbol: ${BOLD}$symbol${NC}"
+    echo -e "    ID: ${BOLD}$coin${NC}"
+    echo ""
+
+    # Confirmation prompt
+    read -p "    Delete coin? (y/N): " confirm
+    if [[ ! "$confirm" =~ ^[yY]$ ]]; then
+        echo ""
+        echo "    ⛔ Aborted!"
+        sleep 1s
+        START
+        return
+    fi
+
+    # Delete coin
+    jq --arg coin "$coin" '
+        del(.DATA.Coins[$coin])
+    ' db.json > db.json.tmp && mv db.json.tmp db.json
+
+    echo ""
+    echo "    ✅ Coin '$name ($symbol)' has been deleted!"
+    sleep 1s
+
+    START
+}
+
+
+UPDATEholding () {
+    echo ""
+    echo -e "    ${CYAN}${BOLD}===> Update Holdings${NC}"
+
+    # Display all coins with symbol and current holding
+   # echo ""
+   # echo "    Available coins (Symbol):"
+
+    coins=($(jq -r '.DATA.Coins | keys[]' db.json))
+
+
+    echo ""
+    read -p "    Enter Symbol (e.g., BTC, ETH): " input_symbol
+
+    if [[ -z "$input_symbol" ]] || [[ "$input_symbol" == "0" ]]; then
+        START
+        return
+    fi
+
+    # Convert symbol to uppercase
+    input_symbol=$(echo "$input_symbol" | tr '[:lower:]' '[:upper:]')
+
+    # Find coin by symbol (case-insensitive)
+    coin=""
+    for c in "${coins[@]}"; do
+        symbol=$(jq -r ".DATA.Coins.\"$c\".symbol // \"$c\"" db.json | tr '[:lower:]' '[:upper:]')
+        if [[ "$symbol" == "$input_symbol" ]]; then
+            coin="$c"
+            break
+        fi
+    done
+
+    if [[ -z "$coin" ]]; then
+        echo "    ❗ Symbol '$input_symbol' not found!"
+        echo "    Available symbols:"
+        for c in "${coins[@]}"; do
+            symbol=$(jq -r ".DATA.Coins.\"$c\".symbol // \"$c\"" db.json)
+            printf "    %s " "$symbol"
+        done
+        echo ""
+        sleep 2s
+        UPDATEholding
+        return
+    fi
+
+    current_price=$(jq -r ".DATA.Coins.\"$coin\".currentPrice" db.json)
+    symbol=$(jq -r ".DATA.Coins.\"$coin\".symbol // \"$coin\"" db.json)
+    name=$(jq -r ".DATA.Coins.\"$coin\".name // \"$coin\"" db.json)
+
+    echo ""
+    echo -e "    Coin: ${BOLD}$name ($symbol)${NC}"
+    echo -e "    Current price:  ${BOLD}$current_price USD ${NC}"
+    echo -e "    Current holding:  ${CYAN}${BOLD}$(jq -r ".DATA.Coins.\"$coin\".Holding" db.json)${NC} units"
+    echo ""
+
+    read -p "    New amount: " holding
+    holding=$(echo "$holding" | sed 's/,/./g')
+
+    if [[ -z "$holding" ]] || [[ "$holding" == "0" ]]; then
+        START
+        return
+    elif ! [[ "$holding" =~ ^[0-9]+\.?[0-9]*$ ]]; then
+        echo "    ❗ Not a valid number!"
+        sleep 1s
+        UPDATEholding
+        return
+    fi
+
+    fiat_holding=$(echo "$holding * $current_price" | bc -l 2>/dev/null)
+    if [[ -z "$fiat_holding" ]]; then
+        fiat_holding=$(awk -v h="$holding" -v p="$current_price" 'BEGIN {printf "%.2f", h * p}')
+    fi
+
+    jq --arg coin "$coin" --arg holding "$holding" --arg fiat "$fiat_holding" '
+        .DATA.Coins[$coin].Holding = $holding |
+        .DATA.Coins[$coin].FIATholding = $fiat
+    ' db.json > db.json.tmp && mv db.json.tmp db.json
+
+    echo ""
+    echo "    ✅ Holding for '$name ($symbol)' updated!"
+    echo "    📊 $holding units at $current_price USD = $fiat_holding USD"
+    echo ""
+    sleep 1s
+    START
+}
+
+SORTcoins () {
+    echo ""
+    echo -e "    ${CYAN}${BOLD}===> Sort Coins${NC}"
+    echo ""
+    echo "    Sort by:"
+    echo ""
+    echo "    1. Marketcap (descending)"
+    echo "    2. Holding (descending)"
+    echo "    3. 24h Change (descending)"
+    echo "    4. Price (descending)"
+    echo "    5. USD Value (descending)"
+    echo "    6. Coin Name (alphabetical)"
+    echo ""
+    echo "    0. Back"
+    echo ""
+    read -p "    : " sort_choice
+
+    case $sort_choice in
+        1) sort_by="marketcap" ;;
+        2) sort_by="holding" ;;
+        3) sort_by="change24h" ;;
+        4) sort_by="price" ;;
+        5) sort_by="fiat" ;;
+        6) sort_by="name" ;;
+        *) START; return ;;
+    esac
+
+    # Save sorting to db.json
+    jq --arg sort "$sort_by" '.DATA.sortBy = $sort' db.json > db.json.tmp && mv db.json.tmp db.json
+    echo ""
+    echo "    ✅ Sorting set to '$sort_by'!"
+    sleep 1s
+    START
+}
+
+
+HISTORYtable () {
+    local input_symbol="$1"
+
+    # If no symbol was passed, show list and prompt
+    if [[ -z "$input_symbol" ]]; then
+        echo "    Available coins:"
+        coins=($(jq -r '.DATA.Coins | keys[]' db.json))
+
+        for coin in "${coins[@]}"; do
+            name=$(jq -r ".DATA.Coins.\"$coin\".name // \"$coin\"" db.json)
+            symbol=$(jq -r ".DATA.Coins.\"$coin\".symbol // \"$coin\"" db.json)
+            printf "    %-8s  %-20s\n" "$symbol" "$name"
+        done
+
+        echo ""
+        read -p "    Enter symbol (or 0 to go back): " input_symbol
+
+        if [[ -z "$input_symbol" ]] || [[ "$input_symbol" == "0" ]]; then
+            START
+            return
+        fi
+    fi
+
+    # Convert symbol to uppercase
+    input_symbol=$(echo "$input_symbol" | tr '[:lower:]' '[:upper:]')
+
+    # Find coin by symbol
+    coins=($(jq -r '.DATA.Coins | keys[]' db.json))
+    coin=""
+    for c in "${coins[@]}"; do
+        symbol=$(jq -r ".DATA.Coins.\"$c\".symbol // \"$c\"" db.json | tr '[:lower:]' '[:upper:]')
+        if [[ "$symbol" == "$input_symbol" ]]; then
+            coin="$c"
+            break
+        fi
+    done
+
+    if [[ -z "$coin" ]]; then
+        echo ""
+        echo "    ❗ Symbol '$input_symbol' not in Database!"
+        sleep 2s
+        START
+        return
+    fi
+
+    name=$(jq -r ".DATA.Coins.\"$coin\".name // \"$coin\"" db.json)
+    symbol=$(jq -r ".DATA.Coins.\"$coin\".symbol // \"$coin\"" db.json)
+    echo "    ----------------------------------------------------------------------------------------"
+    echo ""
+    echo -e "    ${CYAN}📊 Historical data for ${BOLD}$name ($symbol)${NC}"
+    echo ""
+    echo "    🌀 Loading data from CoinGecko..."
+
+    # API call for historical data (365 days)
+    response=$(curl -s --request GET \
+        --url "https://api.coingecko.com/api/v3/coins/$coin/market_chart?vs_currency=usd&days=365&interval=daily")
+
+    # Check if response is valid
+    if [[ -z "$response" ]] || [[ "$response" == "{}" ]] || [[ "$response" == "null" ]]; then
+        echo "    🚨 Error loading data!"
+        sleep 2s
+        START
+        return
+    fi
+
+    # Check if response contains prices
+    if ! echo "$response" | jq -e '.prices' > /dev/null 2>&1; then
+        echo "    🚨 No price data available!"
+        sleep 2s
+        START
+        return
+    fi
+
+    # Extract all prices
+    prices=$(echo "$response" | jq -r '.prices | map(.[1])' 2>/dev/null)
+    if [[ -z "$prices" ]] || [[ "$prices" == "null" ]] || [[ "$prices" == "[]" ]]; then
+        echo "    🚨 No price data available!"
+        sleep 2s
+        START
+        return
+    fi
+
+    # Extract market caps
+    market_caps=$(echo "$response" | jq -r '.market_caps | map(.[1])' 2>/dev/null)
+    if [[ -z "$market_caps" ]] || [[ "$market_caps" == "null" ]] || [[ "$market_caps" == "[]" ]]; then
+        echo "    ❗ No Market Cap data available"
+        market_caps="[]"
+    fi
+
+    # Extract volumes
+    volumes=$(echo "$response" | jq -r '.total_volumes | map(.[1])' 2>/dev/null)
+    if [[ -z "$volumes" ]] || [[ "$volumes" == "null" ]] || [[ "$volumes" == "[]" ]]; then
+        echo "    ❗ No Volume data available"
+        volumes="[]"
+    fi
+
+    # Check price count
+    price_count=$(echo "$prices" | jq 'length' 2>/dev/null || echo "0")
+    if [[ "$price_count" -lt 2 ]]; then
+        echo "    🚨 Too few data points ($price_count)"
+        sleep 2s
+        START
+        return
+    fi
+
+    # Current price (last entry)
+    price_now=$(echo "$prices" | jq '.[-1] // 0' 2>/dev/null)
+
+    # Check if price_now is valid
+    if [[ -z "$price_now" ]] || [[ "$price_now" == "null" ]] || [[ "$price_now" == "0" ]]; then
+        echo "    ❌ No current price available!"
+        sleep 2s
+        START
+        return
+    fi
+
+    echo "    ✅ Data loaded! ($price_count data points)"
+    echo ""
+    echo ""
+    # Header
+    printf "    ${BOLD}%-12s  %15s  %11s  %20s  %20s${NC}\n" \
+        "Time" "Price" "Change" "Market Cap" "Volume"
+    printf "    %s\n" "----------------------------------------------------------------------------------------"
+
+    # Function to determine period color
+    get_period_color() {
+        local period_name="$1"
+        local color=""
+        if [[ "$period_name" == "01 Day" ]] || [[ "$period_name" == "03 Days" ]] || [[ "$period_name" == "07 Days" ]] || [[ "$period_name" == "14 Days" ]] || [[ "$period_name" == "21 Days" ]]; then
+            color="$NC"  # White (default)
+        elif [[ "$period_name" == "01 Month" ]] || [[ "$period_name" == "02 Months" ]] || [[ "$period_name" == "03 Months" ]]; then
+            color="$GRAY3"  # Light gray
+        else
+            color="$GRAY2"  # Medium gray for months 4-12
+        fi
+        echo "$color"
+    }
+
+    # Function to calculate change and display
+    calculate_change() {
+        local index=$1
+        local period_name=$2
+
+        # Extract price
+        local price_old=$(echo "$prices" | jq ".[$index] // 0" 2>/dev/null)
+
+        if [[ -z "$price_old" ]] || [[ "$price_old" == "null" ]] || [[ "$price_old" == "0" ]]; then
+            return
+        fi
+
+        # Market Cap for this point
+        local cap_old="N/A"
+        if [[ "$market_caps" != "[]" ]]; then
+            cap_old=$(echo "$market_caps" | jq ".[$index] // 0" 2>/dev/null)
+            if [[ -z "$cap_old" ]] || [[ "$cap_old" == "null" ]]; then
+                cap_old="N/A"
+            fi
+        fi
+
+        # Volume for this point
+        local vol_old="N/A"
+        if [[ "$volumes" != "[]" ]]; then
+            vol_old=$(echo "$volumes" | jq ".[$index] // 0" 2>/dev/null)
+            if [[ -z "$vol_old" ]] || [[ "$vol_old" == "null" ]]; then
+                vol_old="N/A"
+            fi
+        fi
+
+        # Calculate change
+        local change=$(awk -v now="$price_now" -v old="$price_old" 'BEGIN {
+            if (old != 0) {
+                printf "%.2f", ((now - old) / old) * 100
+            } else {
+                printf "0"
+            }
+        }')
+
+        if [[ -z "$change" ]] || [[ "$change" == "null" ]]; then
+            return
+        fi
+
+        # Color for change
+        local color="$GREEN"
+        if [[ "$change" == -* ]] || (( $(echo "$change < 0" | bc -l 2>/dev/null) )); then
+            color="$RED"
+        fi
+
+        # Row color based on period
+        local row_color=$(get_period_color "$period_name")
+
+        # Format Market Cap (in millions)
+        local cap_display="N/A"
+        if [[ "$cap_old" != "N/A" ]] && [[ "$cap_old" != "null" ]] && [[ "$cap_old" != "0" ]]; then
+            cap_m=$(awk -v c="$cap_old" 'BEGIN {printf "%.2fM", c / 1000000}')
+            cap_display="$cap_m"
+        fi
+
+        # Format Volume (in millions)
+        local vol_display="N/A"
+        if [[ "$vol_old" != "N/A" ]] && [[ "$vol_old" != "null" ]] && [[ "$vol_old" != "0" ]]; then
+            vol_m=$(awk -v v="$vol_old" 'BEGIN {printf "%.2fM", v / 1000000}')
+            vol_display="$vol_m"
+        fi
+
+        # Output with colors for all columns
+        printf "    ${row_color}%-12s${NC}  ${row_color}%15.6f${NC}  ${color}%+10.2f%%${NC}  ${row_color}%20s${NC}  ${row_color}%20s${NC}\n" \
+            "$period_name" "$price_old" "$change" "$cap_display" "$vol_display"
+    }
+
+    # Define time periods with leading zeros
+    # 01 Day = yesterday (Index -2)
+    if [[ "$price_count" -ge 2 ]]; then
+        calculate_change -2 "01 Day"
+    fi
+
+    # 03 Days = 3 days ago (Index -4)
+    if [[ "$price_count" -ge 4 ]]; then
+        calculate_change -4 "03 Days"
+    fi
+
+    # 07 Days = 7 days ago (Index -8)
+    if [[ "$price_count" -ge 8 ]]; then
+        calculate_change -8 "07 Days"
+    fi
+
+    # 14 Days = 14 days ago (Index -15)
+    if [[ "$price_count" -ge 15 ]]; then
+        calculate_change -15 "14 Days"
+    fi
+
+    # 21 Days = 21 days ago (Index -22)
+    if [[ "$price_count" -ge 22 ]]; then
+        calculate_change -22 "21 Days"
+    fi
+
+    # Months (01 Month - 12 Months) with leading zeros
+    for months in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        local days=$((months * 30))
+        local index=$(( -days - 1 ))
+        # Leading zero for months < 10
+        local period_name=$(printf "%02d" "$months")
+        if [[ $months -eq 1 ]]; then
+            period_name="${period_name} Month"
+        else
+            period_name="${period_name} Months"
+        fi
+
+        if [[ "$price_count" -ge $((days + 2)) ]]; then
+            calculate_change "$index" "$period_name"
+        fi
+    done
+
+    echo ""
+    echo -e "    📈 Current price: ${BOLD}$(printf "%.6f" "$price_now") USD${NC}"
+
+    MENU
+}
+
+
+
+SHOWtable () {
+    export LC_NUMERIC=en_US.UTF-8
+
+
+    # Read sorting from db.json
+    sort_by=$(jq -r '.DATA.sortBy // "marketcap"' db.json)
+
+    # Define sort field
+    case $sort_by in
+        "marketcap") sort_field=".value.Marketcap // 0" ;;
+        "holding") sort_field=".value.Holding // 0" ;;
+        "change24h") sort_field=".value.change24h // 0" ;;
+        "price") sort_field=".value.currentPrice // 0" ;;
+        "fiat") sort_field=".value.FIATholding // 0" ;;
+        "name") sort_field=".key" ;;
+        *) sort_field=".value.Marketcap // 0" ;;
+    esac
+
+    # Sort direction (descending for all except Name)
+    if [[ "$sort_by" == "name" ]]; then
+        sort_order="sort_by(.key)"
+    else
+        sort_order="sort_by(- ($sort_field | tonumber))"
+    fi
+
+    # Header with truncated coin name column (17 characters)
+    printf "    ${BOLD}%-17s  %-8s  %-12s %12s %8s  %22s  %16s  %24s  %8s  %11s${NC}\n"  \
+            "Coin Name" "Symbol" "Price" "24h %" "LR %"  "Volumen " "Marketcap" "Holding" "PF%" "USD"
+    printf "    %s\n" "----------------------------------------------------------------------------------------------------------------------------------------------------------"
+
+    # Data with sorting and truncated names
+    data=$(jq -r --arg sort "$sort_by" '
+        .DATA.Coins | to_entries |
+        # Apply sorting
+        if $sort == "name" then
+            sort_by(.key)
+        elif $sort == "marketcap" then
+            sort_by(- (.value.Marketcap // 0 | tonumber))
+        elif $sort == "holding" then
+            sort_by(- (.value.Holding // 0 | tonumber))
+        elif $sort == "change24h" then
+            sort_by(- (.value.change24h // 0 | tonumber))
+        elif $sort == "price" then
+            sort_by(- (.value.currentPrice // 0 | tonumber))
+        elif $sort == "fiat" then
+            sort_by(- (.value.FIATholding // 0 | tonumber))
+        else
+            sort_by(- (.value.Marketcap // 0 | tonumber))
+        end |
+        .[] |
+        .key as $coin |
+        .value as $v |
+        $v.currentPrice as $price |
+        $v.currentPrice_old as $price_old |
+        $v.change24h as $change24h |
+        $v.volume_24h as $volume |
+        $v.Holding as $holding |
+        $v.FIATholding as $fiat |
+        $v.Marketcap as $marketcap |
+        ($v.name // $coin) as $name_full |
+        # Truncate name to 14 characters, add "..." if longer
+        (if ($name_full | length) > 14 then ($name_full[:14] + "...") else $name_full end) as $name |
+        ($v.symbol // $coin) as $symbol |
+        (if $price_old != 0 then (($price - $price_old) / $price_old * 100) else 0 end) as $diff |
+        (if $change24h >= 0 then "GREEN" else "RED" end) as $color_24h |
+        (if $diff >= 0 then "GREEN" else "RED" end) as $color_diff |
+        "\($name)|\($symbol)|\($coin)|\($price)|\($change24h)|\($diff)|\($volume)|\($holding)|\($fiat)|\($marketcap)|\($color_24h)|\($color_diff)"' db.json)
+
+    # Calculate total value
+    total_fiat=$(echo "$data" | awk -F'|' '{sum += $9} END {print sum}')
+
+    # Display data
+    echo "$data" | while IFS='|' read -r name symbol coin price change24h diff volume holding fiat marketcap color_24h color_diff; do
+        # Assign color codes
+        case $color_24h in
+            GREEN) c24="$GREEN" ;;
+            RED) c24="$RED" ;;
+        esac
+        case $color_diff in
+            GREEN) cd="$GREEN" ;;
+            RED) cd="$RED" ;;
+        esac
+
+        # Format values
+        diff_rounded=$(printf "%.2f" "$diff" 2>/dev/null || echo "0.00")
+
+        if [[ -z "$holding" || "$holding" == "null" ]]; then
+            holding="0"
+        fi
+        if [[ -z "$fiat" || "$fiat" == "null" ]]; then
+            fiat="0"
+        fi
+        if [[ -z "$marketcap" || "$marketcap" == "null" ]]; then
+            marketcap="0"
+        fi
+        if [[ -z "$volume" || "$volume" == "null" ]]; then
+            volume="0"
+        fi
+
+        fiat_rounded=$(printf "%.2f" "$fiat" 2>/dev/null || echo "0.00")
+
+        # Marketcap with thousands separator
+        marketcap_fmt=$(printf "%.0f" "$marketcap" 2>/dev/null | sed ':a;s/\B[0-9]\{3\}\>/,&/;ta' || echo "0")
+
+        # Volume with thousands separator
+        volume_fmt=$(printf "%.0f" "$volume" 2>/dev/null | sed ':a;s/\B[0-9]\{3\}\>/,&/;ta' || echo "0")
+
+        # Calculate percentage share
+        if [[ "$total_fiat" != "0" && "$total_fiat" != "0.00" ]]; then
+            anteil=$(awk -v f="$fiat" -v t="$total_fiat" 'BEGIN {printf "%.1f", (f / t) * 100}')
+        else
+            anteil="0.0"
+        fi
+
+        # Format price - remove unnecessary zeros
+        price_fmt=$(printf "%.6f" "$price" 2>/dev/null | sed -E 's/\.?0+$//')
+        if [[ -z "$price_fmt" ]]; then
+            price_fmt="$price"
+        fi
+
+        # Output with truncated name (%-17s for left-aligned 17-character output)
+        printf "    ${BOLD}%-17s${NC}  ${BOLD}%-8s${NC}  ${BOLD}${GRAY3}%-12s${NC} ... ${c24}%+7.2f%%${NC} ${cd}%+7.2f%%${NC}   ...   ${GRAY3}%14s  %17s  ${NC} ...  ${GRAY2} %17s   %6s%%   ${BOLD}%10s${NC}\n" \
+        "$name" "$symbol" "$price_fmt" "$change24h" "$diff_rounded" "$volume_fmt" "$marketcap_fmt" "$holding" "$anteil" "$fiat_rounded"
+    done
+
+    # Display total value
+    total_fiat_rounded=$(printf "%.2f" "$total_fiat" 2>/dev/null || echo "0.00")
+    printf "    %s\n" "----------------------------------------------------------------------------------------------------------------------------------------------------------"
+    printf "    ${BOLD}%-17s  %-8s  %47s  %8s  %10s  %10s  %12s  %8s %19s %10s${NC}\n" \
+            "" "" "" "" "" "" "" "" "$total_fiat_rounded"
 }
 START
