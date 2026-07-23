@@ -1,18 +1,18 @@
-# API changed and closed by Coindesk! App not functioning for the time being.
+# CoinTrack V2 - now with Coingecko API
+### A Bash script to track your cryptocurrency Portfolio in the Linux Terminal.
 
-# coinTrack
-### Just a very simple Bash script to track your cryptocurrency Portfolio in the Linux Terminal.
+Track the current price of crypto currencies in your Linux Terminal, more features include:  
+- Search (including Fuzzy search) and Add Coins to List
+- Delete Coins from List
+- Add Holdings and track USD Value
+- Sort the list in different ways
 
 
-![coinTrack Screenshot]( https://raw.githubusercontent.com/1tituz/CoinTrack/main/coinTrackMain.png "Standard View")
-Standart View
-
-![coinTrack Screenshot]( https://raw.githubusercontent.com/1tituz/CoinTrack/main/screenshot_coinTrack2.png "History View")
-History View
 
 #### Dependencies:
-You need `jq` Version 1.7.0 (maybe 1.6.1 works, but didnt test fully) or above, and `gawk` installed in order for coinTrack to work.  
-You also might need a free API Key from Cryptocompare (https://min-api.cryptocompare.com/), but it seems to work without it at the moment.
+Free API Key from Coingecko - get free Demo Key here: https://www.coingecko.com/en/api/pricing
+Also you need `jq` Version 1.7.0 or higher installed.
+
 
 #### How to Install:
   - You only need one File: coinTrack.sh
