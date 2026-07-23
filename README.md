@@ -20,3 +20,4 @@ Track the current price of crypto currencies in your Linux Terminal, more featur
   - Give the file necessary permissions `sudo chmod +x coinTrack.sh`
   - Start with `./coinTrack.sh`
 
+*Partly coded with AI (Deepseek).*
