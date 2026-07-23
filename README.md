@@ -10,8 +10,8 @@ Track the current price of crypto currencies in your Linux Terminal, more featur
 
 
 #### Dependencies:
-Free API Key from Coingecko - get free Demo Key here: https://www.coingecko.com/en/api/pricing
-Also you need `jq` Version 1.7.0 or higher installed.
+- Free API Key from Coingecko - get free Demo Key here: https://www.coingecko.com/en/api/pricing
+- Also you need `jq` Version 1.7.0 or higher installed.
 
 
 #### How to Install:
