@@ -8,7 +8,7 @@ Track the current price of crypto currencies in your Linux Terminal, more featur
 - Sort the list in different ways
 
 ![Demo-Video](./cointrack.mp4)
-<video src="./cointrack.mp4" controls width="500"></video>
+<video src="./cointrack.webm" controls width="500"></video>
 
 #### Dependencies:
 - Free API Key from Coingecko - get free Demo Key here: https://www.coingecko.com/en/api/pricing
